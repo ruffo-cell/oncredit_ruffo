@@ -1,15 +1,16 @@
 // lib/pages/client_page.dart
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/client.dart';
 import '../services/client_service.dart';
 import '../templates/appbar.dart';
 import '../services/finance_service.dart';
+import '../theme/theme_extensions.dart';
 import '../tools/formatters.dart';
 import 'client_edit_page.dart';
 import 'client_history_page.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'new_payment_page.dart';
 import 'new_purchase_page.dart';
@@ -67,9 +68,9 @@ class _ClientPageState extends State<ClientPage> {
                     builder: (_) => NewPurchasePage(clientId: client.id),
                   ),
                 );
-
+                if (!mounted) return;
                 if (result == true) {
-                  setState(() {}); // recarrega resumo financeiro
+                  setState(() {});
                 }
               },
             ),
@@ -86,7 +87,7 @@ class _ClientPageState extends State<ClientPage> {
                 );
 
                 if (result == true) {
-                  setState(() {}); // atualiza resumo financeiro
+                  setState(() {});
                 }
               },
             ),
@@ -143,8 +144,8 @@ class _ClientPageState extends State<ClientPage> {
                   style: TextStyle(fontSize: 18),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.deepPurple,
-                  foregroundColor: Colors.white,
+                  backgroundColor: context.colors.onPrimary,
+                  foregroundColor: context.colors.primary,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
                 onPressed: () {
@@ -160,7 +161,7 @@ class _ClientPageState extends State<ClientPage> {
           ],
         ),
       ),
-      bottomNavigationBar: _buildBottomActions(context),
+      bottomNavigationBar: SafeArea(child: _buildBottomActions(context)),
     );
   }
 
@@ -179,8 +180,8 @@ class _ClientPageState extends State<ClientPage> {
                   ? null
                   : _showContactsBottomSheet,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
-                foregroundColor: Colors.white,
+                backgroundColor: context.colors.onPrimary,
+                foregroundColor: context.colors.primary,
               ),
             ),
           ),
@@ -190,6 +191,8 @@ class _ClientPageState extends State<ClientPage> {
               icon: const Icon(Icons.edit),
               label: const Text('Editar'),
               onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final navigator = Navigator.of(context);
                 final confirmed = await showDialog<bool>(
                   context: context,
                   builder: (_) => AlertDialog(
@@ -211,8 +214,7 @@ class _ClientPageState extends State<ClientPage> {
                 );
 
                 if (confirmed == true) {
-                  final result = await Navigator.push<ClientEditResult>(
-                    context,
+                  final result = await navigator.push<ClientEditResult>(
                     MaterialPageRoute(
                       builder: (_) => ClientEditPage(client: client),
                     ),
@@ -223,7 +225,8 @@ class _ClientPageState extends State<ClientPage> {
                   switch (result) {
                     case ClientEditResult.updated:
                       await _reloadClient();
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      if (!mounted) return;
+                      messenger.showSnackBar(
                         const SnackBar(
                           content: Text('Cliente atualizado com sucesso'),
                         ),
@@ -231,7 +234,7 @@ class _ClientPageState extends State<ClientPage> {
                       break;
 
                     case ClientEditResult.deleted:
-                      Navigator.pop(context, ClientEditResult.deleted);
+                      navigator.pop(ClientEditResult.deleted);
                       break;
                   }
                 }
@@ -293,8 +296,9 @@ class _ClientPageState extends State<ClientPage> {
 
                   ...phones.map((phone) {
                     return ListTile(
-                      leading: const Icon(Icons.phone),
-                      title: Text(phone),
+                      leading: const Icon(Icons.phone_android),
+                      title: Text(Formatters.formatPhone(phone)),
+                      subtitle: Text('Toque no menu para ações'),
                       trailing: PopupMenuButton<String>(
                         onSelected: (value) => _handlePhoneAction(value, phone),
                         itemBuilder: (_) => const [
@@ -333,24 +337,24 @@ class _ClientPageState extends State<ClientPage> {
   Future<void> _handlePhoneAction(String action, String phone) async {
     final number = onlyNumbers(phone);
 
-    switch (action) {
-      case 'copy':
-        await Clipboard.setData(ClipboardData(text: number));
-        break;
+    try {
+      switch (action) {
+        case 'copy':
+          await Clipboard.setData(ClipboardData(text: number));
+          break;
 
-      case 'call':
-        final uri = Uri.parse('tel:$number');
-        if (await canLaunchUrl(uri)) {
-          await launchUrl(uri);
-        }
-        break;
-
-      case 'whatsapp':
-        final uri = Uri.parse('https://wa.me/55$number');
-        if (await canLaunchUrl(uri)) {
+        case 'call':
+          final uri = Uri(scheme: 'tel', path: number);
           await launchUrl(uri, mode: LaunchMode.externalApplication);
-        }
-        break;
+          break;
+
+        case 'whatsapp':
+          final uri = Uri.parse('https://wa.me/55$number');
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+          break;
+      }
+    } catch (e) {
+      debugPrint('Launch error: $e');
     }
   }
 
